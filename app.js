@@ -69,6 +69,79 @@ function drawAddress() {
   line(sketch,460 - 43*Math.sin(angle),135-43*Math.cos(angle),460+43*Math.sin(angle),135+43*Math.cos(angle),'#d8f894',12);
   dot(sketch,430+(side===-1?60:0),135,8,'white');
   label(sketch,profile.face ? 'Open' : 'Square',460,238);
+  drawSilhouette();
+}
+// Ghost golfer drawn over the mirrored tripod camera (face-on view, target on the
+// golfer's lead side). Same shot profiles as the address diagram.
+const SVGNS = 'http://www.w3.org/2000/svg';
+function svgEl(tag, attrs, text) {
+  const node = document.createElementNS(SVGNS, tag);
+  for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+  if (text != null) node.textContent = text;
+  return node;
+}
+function drawSilhouette() {
+  const svg = el('silhouette');
+  if (!svg) return;
+  const profile = profiles[el('shot').value], side = direction();
+  svg.replaceChildren();
+  // Body is drawn for a right-handed golfer (target to screen-left in the mirror),
+  // then flipped for left-handed golfers.
+  const body = svgEl('g', side === -1 ? {transform: 'translate(300,0) scale(-1,1)'} : {});
+  const ground = 372, cx = 150;
+  const half = profile.width * 0.62;              // stance half-width
+  const lead = cx - half, trail = cx + half;      // lead foot toward target (left)
+  const ballX = cx + profile.ball * 0.8;          // + = back in stance
+  const headX = ballX + 7;                         // clubhead just behind the ball
+  const gripX = headX - profile.lean * 1.1;        // hands forward = toward target
+  const hipY = 238, shoulderY = 166;
+  const spine = profile.face ? 0 : -4;             // chips: chest a touch toward target
+  const shoulderL = cx - 24 + spine, shoulderR = cx + 24 + spine;
+  const gripY = 252;
+  const limb = d => [
+    svgEl('path', {d, fill: 'none', stroke: 'rgba(0,0,0,.45)', 'stroke-width': 20, 'stroke-linecap': 'round', 'stroke-linejoin': 'round'}),
+    svgEl('path', {d, fill: 'none', stroke: 'rgba(255,255,255,.78)', 'stroke-width': 13, 'stroke-linecap': 'round', 'stroke-linejoin': 'round'})
+  ];
+  // footprints
+  for (const x of [lead, trail]) {
+    body.append(svgEl('ellipse', {cx: x, cy: ground + 4, rx: 15, ry: 6, fill: 'rgba(216,248,148,.35)', stroke: '#d8f894', 'stroke-width': 2, 'stroke-dasharray': '4 3'}));
+  }
+  // legs (slight knee flex), torso, arms
+  body.append(...limb(`M${lead} ${ground} L${lead + 6} ${ground - 66} L${cx - 14} ${hipY}`));
+  body.append(...limb(`M${trail} ${ground} L${trail - 6} ${ground - 66} L${cx + 14} ${hipY}`));
+  body.append(...limb(`M${cx - 14} ${hipY} L${cx + 14} ${hipY} M${cx + spine * .5} ${hipY} L${cx + spine} ${shoulderY} M${shoulderL} ${shoulderY} L${shoulderR} ${shoulderY}`));
+  body.append(...limb(`M${shoulderL} ${shoulderY} L${gripX - 3} ${gripY} M${shoulderR} ${shoulderY} L${gripX + 3} ${gripY}`));
+  // head
+  body.append(svgEl('circle', {cx: cx + spine, cy: shoulderY - 30, r: 19, fill: 'rgba(255,255,255,.7)', stroke: 'rgba(0,0,0,.45)', 'stroke-width': 3}));
+  // club: shaft from hands to clubhead, then the head
+  body.append(svgEl('line', {x1: gripX, y1: gripY, x2: headX, y2: ground - 2, stroke: '#d8f894', 'stroke-width': 5, 'stroke-linecap': 'round'}));
+  body.append(svgEl('rect', {x: headX - 4, y: ground - 6, width: 18, height: 8, rx: 3, fill: '#d8f894'}));
+  body.append(svgEl('circle', {cx: gripX, cy: gripY, r: 7, fill: '#fff', stroke: '#102e27', 'stroke-width': 2}));
+  // ball + ball-position line
+  body.append(svgEl('line', {x1: ballX, y1: ground - 4, x2: ballX, y2: ground - 120, stroke: '#d8f894', 'stroke-width': 1.5, 'stroke-dasharray': '3 4'}));
+  body.append(svgEl('circle', {cx: ballX, cy: ground - 1, r: 5.5, fill: '#fff', stroke: '#d8f894', 'stroke-width': 2.5}));
+  // target line and arrow along the ground
+  body.append(svgEl('line', {x1: 20, y1: ground + 14, x2: 280, y2: ground + 14, stroke: 'rgba(255,255,255,.55)', 'stroke-width': 2}));
+  body.append(svgEl('path', {d: `M20 ${ground + 14} l12 -7 v14 z`, fill: '#fff'}));
+  svg.append(body);
+  // labels (never mirrored so they stay readable)
+  const targetX = side === 1 ? 34 : 266;
+  svg.append(svgEl('text', {x: targetX, y: ground + 26, fill: '#fff', 'font-size': 10, 'font-weight': 800, 'text-anchor': side === 1 ? 'start' : 'end', 'font-family': 'system-ui'}, 'TARGET'));
+  svg.append(svgEl('rect', {x: 8, y: 8, width: 148, height: 40, rx: 10, fill: 'rgba(16,46,39,.82)'}));
+  svg.append(svgEl('text', {x: 16, y: 25, fill: '#d8f894', 'font-size': 11, 'font-weight': 800, 'font-family': 'system-ui'}, el('shot').value.toUpperCase()));
+  svg.append(svgEl('text', {x: 16, y: 40, fill: '#fff', 'font-size': 9.5, 'font-family': 'system-ui'}, profile.caption.split(' · ').slice(0, 2).join(' · ')));
+  // clubface badge: face seen from above, relative to the target line (arrow points at target)
+  const bx = 242, by = 66, r = 50;
+  svg.append(svgEl('circle', {cx: bx, cy: by, r, fill: 'rgba(16,46,39,.88)', stroke: '#d8f894', 'stroke-width': 2}));
+  svg.append(svgEl('text', {x: bx, y: by - 30, fill: '#fff', 'font-size': 8, 'font-weight': 800, 'text-anchor': 'middle', 'letter-spacing': '.06em', 'font-family': 'system-ui'}, 'CLUBFACE'));
+  const tx = side === 1 ? -1 : 1; // target direction on screen
+  svg.append(svgEl('line', {x1: bx - 32, y1: by + 4, x2: bx + 32, y2: by + 4, stroke: 'rgba(255,255,255,.55)', 'stroke-width': 1.5, 'stroke-dasharray': '3 3'}));
+  svg.append(svgEl('path', {d: `M${bx + 34 * tx} ${by + 4} l${-7 * tx} -4 v8 z`, fill: '#fff'}));
+  const a = profile.face * Math.PI / 180;
+  // square = leading edge perpendicular to the target line; open = toe turned away from the target
+  const dx = Math.sin(a) * 18 * side, dy = Math.cos(a) * 18;
+  svg.append(svgEl('line', {x1: bx - dx, y1: by + 4 - dy, x2: bx + dx, y2: by + 4 + dy, stroke: '#d8f894', 'stroke-width': 6, 'stroke-linecap': 'round'}));
+  svg.append(svgEl('text', {x: bx, y: by + 38, fill: '#d8f894', 'font-size': 9.5, 'font-weight': 800, 'text-anchor': 'middle', 'font-family': 'system-ui'}, profile.face ? `OPEN ~${profile.face}°` : 'SQUARE'));
 }
 const options = read('chip-preferences', {});
 for (const [id, fallback] of [['shot','Standard Chip'],['wedge','56'],['hand','Right-handed'],['secondWedge','52'],['back','3'],['through','9']]) {
@@ -120,11 +193,24 @@ el('capture').onclick = () => {
     still.width = video.videoWidth;
     still.height = video.videoHeight;
     if (still.width && still.height) {
-      still.getContext('2d').drawImage(video,0,0);
-      el('snapshot').src = still.toDataURL('image/jpeg',.85);
-      el('snapshot').hidden = false;
-      el('cameraStatus').textContent = 'Address captured.';
-      speak('Address captured.');
+      const ctx = still.getContext('2d');
+      ctx.save(); ctx.translate(still.width, 0); ctx.scale(-1, 1); ctx.drawImage(video,0,0); ctx.restore();
+      const finish = () => {
+        el('snapshot').src = still.toDataURL('image/jpeg',.85);
+        el('snapshot').hidden = false;
+        el('cameraStatus').textContent = 'Address captured. Compare yourself to the ghost golfer.';
+        speak('Address captured.');
+      };
+      const svgText = new XMLSerializer().serializeToString(el('silhouette'));
+      const ghost = new Image();
+      ghost.onload = () => {
+        // match the on-screen crop: video is object-fit cover inside a 3:4 box
+        const boxW = Math.min(still.width, still.height * 3 / 4), boxH = boxW * 4 / 3;
+        ctx.drawImage(ghost, (still.width - boxW) / 2, (still.height - boxH) / 2, boxW, boxH);
+        finish();
+      };
+      ghost.onerror = finish;
+      ghost.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svgText.includes('xmlns=') ? svgText : svgText.replace('<svg', '<svg xmlns="http://www.w3.org/2000/svg"'));
     } else { el('cameraStatus').textContent = 'Camera frame unavailable. Try again.'; }
     el('capture').disabled = false;
   },5000);
